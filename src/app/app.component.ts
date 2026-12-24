@@ -1,16 +1,8 @@
 import { CommonModule } from '@angular/common';
-import { AfterViewInit, Component, ElementRef, HostListener, NgZone, OnDestroy, ViewChild } from '@angular/core';
+import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, HostListener, NgZone, OnDestroy, ViewChild } from '@angular/core';
 import { MailTrackingComponent } from './mail-tracking/mail-tracking.component';
 import { MainMergesComponent } from './main-merges/main-merges.component';
 import { UatVerdictsComponent } from './uat/uat-verdicts.component';
-
-const holoColors = [
-  { tail: 'rgba(103,232,249,.95)', head: '#ffffff', glow: 'rgba(103,232,249,.85)' },
-  { tail: 'rgba(240,171,252,.92)', head: '#fdf4ff', glow: 'rgba(232,121,249,.82)' },
-  { tail: 'rgba(110,231,183,.9)', head: '#a5f3fc', glow: 'rgba(52,211,153,.78)' },
-  { tail: 'rgba(253,230,138,.92)', head: '#fffbeb', glow: 'rgba(251,191,36,.8)' },
-  { tail: 'rgba(196,181,253,.92)', head: '#f9a8d4', glow: 'rgba(167,139,250,.82)' },
-];
 
 type Tab = 'uat' | 'mail' | 'merge';
 
@@ -18,48 +10,81 @@ type Tab = 'uat' | 'mail' | 'merge';
 const tabFromHash = (): Tab =>
   window.location.hash === '#mail' ? 'mail' : window.location.hash === '#merge' ? 'merge' : 'uat';
 
-type MeteorDecoration = {
-  id: number;
-  top: number;
-  left: number;
-  width: number;
-  delay: string;
-  angle: string;
+const PALETTE = ['#ffffff', '#67e8f9', '#f0abfc', '#fde68a', '#6ee7b7', '#a5f3fc', '#fda4af'] as const;
+
+interface MeteorPalette {
   tail: string;
   head: string;
-  glow: string;
-};
+  colorKey: string;
+}
 
-type SnowflakeDecoration = {
-  id: number;
-  left: number;
-  size: number;
-  duration: string;
-  delay: string;
-  drift: string;
-  glyph: string;
-  color: string;
-  opacity: number;
-};
+const METEOR_PALETTES: MeteorPalette[] = [
+  { tail: 'rgba(103,232,249,.9)', head: '#ffffff', colorKey: '#67e8f9' },
+  { tail: 'rgba(240,171,252,.88)', head: '#fdf4ff', colorKey: '#f0abfc' },
+  { tail: 'rgba(110,231,183,.86)', head: '#a5f3fc', colorKey: '#6ee7b7' },
+  { tail: 'rgba(253,230,138,.88)', head: '#fffbeb', colorKey: '#fde68a' },
+  { tail: 'rgba(165,243,252,.88)', head: '#fda4af', colorKey: '#fda4af' },
+];
 
-type StarDecoration = {
-  id: number;
-  top: number;
-  left: number;
+interface CanvasStar {
+  xPct: number;
+  yPct: number;
   size: number;
-  delay: string;
-  duration: string;
+  phase: number;
+  speed: number;
   color: string;
-};
+}
+
+interface CanvasMeteor {
+  x: number;
+  y: number;
+  angleRad: number;
+  cos: number;
+  sin: number;
+  length: number;
+  progress: number;
+  travelMax: number;
+  speed: number;
+  cooldown: number;
+  palette: MeteorPalette;
+  twinklePhase: number;
+}
+
+interface CanvasSnowflake {
+  x: number;
+  y: number;
+  size: number;
+  vy: number;
+  driftAmp: number;
+  driftFreq: number;
+  phase: number;
+  rot: number;
+  vRot: number;
+  alpha: number;
+  spriteKey: string;
+}
+
+interface PointerSpark {
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  size: number;
+  rotDir: number;
+  life: number;
+  kind: 'star' | 'flake' | 'dot';
+  spriteKey: string;
+}
 
 @Component({
   selector: 'app-root',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, MailTrackingComponent, MainMergesComponent, UatVerdictsComponent],
   template: `
     <div class="app-shell">
-      <!-- ── FROZEN HOLOGRAPHIC AURORA & CHRISTMAS SKY ── -->
-      <div #ambience class="holo-ambience" aria-hidden="true">
+      <!-- ── GPU-COMPOSITED AURORA SKY (NO filter:blur(), NO mix-blend-mode) ── -->
+      <div class="holo-ambience" aria-hidden="true">
         <div class="aurora-ribbon ribbon-1"></div>
         <div class="aurora-ribbon ribbon-2"></div>
         <div class="aurora-ribbon ribbon-3"></div>
@@ -69,44 +94,18 @@ type StarDecoration = {
         <span class="ambient-blob blob-mint"></span>
         <span class="ambient-blob blob-gold"></span>
 
-        <!-- Twinkling Diamond Dust Field -->
-        <span *ngFor="let st of stars; trackBy: trackDecoration" class="diamond-star"
-              [style.top.%]="st.top" [style.left.%]="st.left"
-              [style.width.px]="st.size" [style.height.px]="st.size"
-              [style.color]="st.color"
-              [style.animation-delay]="st.delay"
-              [style.animation-duration]="st.duration"></span>
+        <!-- Background GPU Canvas: 30 Diamond Stars + 15 Shooting Crystal Meteors -->
+        <canvas #bgCanvas class="bg-fx-canvas"></canvas>
 
-        <!-- Shooting Aurora Crystal Meteors -->
-        <span *ngFor="let meteor of meteors; trackBy: trackDecoration" class="ambient-meteor"
-              [attr.data-meteor-id]="meteor.id"
-              [style.top.%]="meteor.top" [style.left.%]="meteor.left"
-              [style.width.px]="meteor.width" [style.animation-delay]="meteor.delay"
-              [style.--meteor-angle]="meteor.angle" [style.--meteor-tail]="meteor.tail"
-              [style.--meteor-head]="meteor.head" [style.--meteor-glow]="meteor.glow"><i></i><b></b><em></em></span>
-
-        <!-- Flying Holographic Santa Sleigh -->
+        <!-- Flying Holographic Santa Sleigh (pure transform3d + opacity) -->
         <div class="santa-sleigh">
           <span class="sleigh-trail">✦ ❄️ ✨ 💎 ✦</span>
           <span class="sleigh-icons">🦌🦌🛷🎅🎁</span>
         </div>
       </div>
 
-      <!-- ── FULL-VIEWPORT CRYSTAL SNOWSTORM ── -->
-      <div class="snowstorm" aria-hidden="true">
-        <span *ngFor="let sf of snowflakes; trackBy: trackDecoration" class="snowflake"
-              [style.left.%]="sf.left"
-              [style.font-size.px]="sf.size"
-              [style.color]="sf.color"
-              [style.opacity]="sf.opacity"
-              [style.animation-duration]="sf.duration"
-              [style.animation-delay]="sf.delay"
-              [style.--snow-drift]="sf.drift">{{ sf.glyph }}</span>
-      </div>
-
       <!-- ── FROZEN PALACE TOPBAR WITH FAIRY LIGHTS & ICICLES ── -->
       <div class="topbar-wrap">
-        <!-- Dangling Glowing Christmas Fairy Lights -->
         <div class="fairy-wire" aria-hidden="true">
           <span *ngFor="let b of fairyBulbs; let idx = index"
                 class="fairy-bulb"
@@ -115,7 +114,6 @@ type StarDecoration = {
         </div>
 
         <header class="topbar">
-          <!-- Frosted Snow Drift on Top Rim -->
           <span class="snow-cap" aria-hidden="true"></span>
 
           <div class="brand">
@@ -146,7 +144,6 @@ type StarDecoration = {
           <span class="workspace-label fx-shine">💎 Jira &amp; Mail ❄️</span>
         </header>
 
-        <!-- Glistening Crystal Icicles Hanging Under Topbar -->
         <div class="icicle-fringe" aria-hidden="true">
           <span *ngFor="let h of icicleHeights; let idx = index"
                 class="icicle"
@@ -159,95 +156,72 @@ type StarDecoration = {
       <app-mail-tracking *ngIf="tab === 'mail'"></app-mail-tracking>
       <app-main-merges *ngIf="tab === 'merge'"></app-main-merges>
 
-      <!-- ── INTERACTIVE HOLOGRAPHIC DIAMOND & SNOWFLAKE POINTER TRAIL ── -->
-      <div class="sparkle-trail" aria-hidden="true">
-        <span #cursorGlow class="cursor-glow"></span>
-        <span *ngFor="let spark of sparks; trackBy: trackSpark" class="pointer-spark"
-              [class.spark-a]="spark.alternate === 0" [class.spark-b]="spark.alternate === 1"
-              [class.spark-dot]="spark.dot" [class.spark-large]="spark.large"
-              [class.spark-flake]="spark.flake"
-              [style.left.px]="spark.x" [style.top.px]="spark.y"
-              [style.width.px]="spark.size" [style.height.px]="spark.size"
-              [style.font-size.px]="spark.size"
-              [style.color]="spark.color" [style.--spark-x.px]="spark.dx" [style.--spark-y.px]="spark.dy">
-          <ng-container *ngIf="spark.flake; else starSvg">❄</ng-container>
-          <ng-template #starSvg>
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C12.7 6.6 17.4 11.3 24 12c-6.6.7-11.3 5.4-12 12C11.3 17.4 6.6 12.7 0 12 6.6 11.3 11.3 6.6 12 0Z"/><circle cx="12" cy="12" r="2.6" fill="white"/></svg>
-          </ng-template>
-        </span>
-      </div>
+      <!-- Foreground GPU Canvas: 44 Crystal Snowflakes + Cursor Aura + Pointer Burst Trail -->
+      <canvas #fgCanvas class="fg-fx-canvas" aria-hidden="true"></canvas>
     </div>
   `,
   styles: [
     `
       .app-shell { position: relative; min-height: 100vh; padding: 26px 0 48px; overflow: hidden; isolation: isolate; }
 
-      /* ── AURORA BOREALIS CURTAINS & DIAMOND SKY ── */
-      .holo-ambience { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+      /* ── GPU-COMPOSITED AURORA CURTAINS (feathered gradients, zero CSS blur filter!) ── */
+      .holo-ambience { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; contain: strict; }
+      .bg-fx-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+      .fg-fx-canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 80; pointer-events: none; }
+
       .aurora-ribbon {
         position: absolute;
-        left: -20%;
-        right: -20%;
-        height: 360px;
-        border-radius: 50%;
-        filter: blur(46px);
-        mix-blend-mode: screen;
-        opacity: .72;
+        left: -18%;
+        right: -18%;
+        height: 440px;
+        pointer-events: none;
+        will-change: transform;
       }
       .ribbon-1 {
-        top: -90px;
-        background: linear-gradient(90deg, transparent 5%, rgba(103,232,249,.65) 24%, rgba(110,231,183,.55) 48%, rgba(240,171,252,.68) 74%, transparent 95%);
-        animation: aurora-sway-1 11s ease-in-out infinite alternate;
+        top: -130px;
+        background:
+          radial-gradient(45% 48% at 26% 50%, rgba(103,232,249,.36) 0%, rgba(103,232,249,.12) 52%, transparent 78%),
+          radial-gradient(45% 48% at 54% 48%, rgba(110,231,183,.3) 0%, rgba(110,231,183,.1) 52%, transparent 78%),
+          radial-gradient(45% 48% at 78% 52%, rgba(240,171,252,.36) 0%, rgba(240,171,252,.12) 52%, transparent 78%);
+        animation: aurora-sway-1 13s ease-in-out infinite alternate;
       }
       .ribbon-2 {
-        top: 120px;
-        background: linear-gradient(90deg, transparent 8%, rgba(240,171,252,.55) 28%, rgba(103,232,249,.62) 55%, rgba(253,230,138,.45) 80%, transparent 96%);
-        animation: aurora-sway-2 14s ease-in-out infinite alternate;
+        top: 90px;
+        background:
+          radial-gradient(46% 48% at 28% 50%, rgba(240,171,252,.3) 0%, rgba(240,171,252,.09) 54%, transparent 78%),
+          radial-gradient(48% 50% at 58% 50%, rgba(103,232,249,.34) 0%, rgba(103,232,249,.1) 54%, transparent 78%),
+          radial-gradient(42% 46% at 82% 48%, rgba(253,230,138,.24) 0%, rgba(253,230,138,.07) 52%, transparent 78%);
+        animation: aurora-sway-2 16s ease-in-out infinite alternate;
       }
       .ribbon-3 {
-        bottom: -110px;
-        background: linear-gradient(90deg, transparent 10%, rgba(110,231,183,.45) 30%, rgba(165,243,252,.52) 58%, rgba(232,121,249,.48) 82%, transparent 95%);
-        animation: aurora-sway-1 16s ease-in-out infinite alternate-reverse;
+        bottom: -150px;
+        background:
+          radial-gradient(46% 48% at 28% 50%, rgba(110,231,183,.26) 0%, transparent 76%),
+          radial-gradient(48% 50% at 62% 50%, rgba(165,243,252,.3) 0%, transparent 76%),
+          radial-gradient(44% 48% at 84% 50%, rgba(232,121,249,.26) 0%, transparent 76%);
+        animation: aurora-sway-1 18s ease-in-out infinite alternate-reverse;
       }
       @keyframes aurora-sway-1 {
-        0% { transform: translateX(-6%) translateY(0) scaleY(.92) rotate(-3deg); }
-        100% { transform: translateX(6%) translateY(24px) scaleY(1.22) rotate(3deg); }
+        0% { transform: translate3d(-5%, 0, 0) scaleY(.94) rotate(-2.5deg); }
+        100% { transform: translate3d(5%, 20px, 0) scaleY(1.16) rotate(2.5deg); }
       }
       @keyframes aurora-sway-2 {
-        0% { transform: translateX(7%) translateY(-14px) scaleY(1.15) rotate(2deg); }
-        100% { transform: translateX(-7%) translateY(18px) scaleY(.88) rotate(-4deg); }
+        0% { transform: translate3d(6%, -12px, 0) scaleY(1.12) rotate(2deg); }
+        100% { transform: translate3d(-6%, 16px, 0) scaleY(.9) rotate(-3deg); }
       }
 
-      .ambient-blob { position: absolute; width: 640px; height: 640px; border-radius: 50%; animation: ambient-blob-drift 18s ease-in-out infinite; mix-blend-mode: screen; }
-      .blob-cyan { top: -210px; right: -120px; background: radial-gradient(circle, rgba(103,232,249,.48), transparent 68%); }
-      .blob-pink { top: -150px; left: -170px; background: radial-gradient(circle, rgba(240,171,252,.44), transparent 68%); animation-delay: -6s; }
-      .blob-mint { top: 38%; right: -220px; background: radial-gradient(circle, rgba(110,231,183,.38), transparent 68%); animation-delay: -11s; }
-      .blob-gold { bottom: -240px; left: -110px; background: radial-gradient(circle, rgba(253,230,138,.32), transparent 68%); animation-delay: -4s; }
-
-      /* Stationary Twinkling 4-Point Diamond Stars */
-      .diamond-star {
-        position: absolute;
-        display: block;
-        background: currentColor;
-        clip-path: polygon(50% 0%, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0% 50%, 39% 39%);
-        filter: drop-shadow(0 0 8px currentColor) drop-shadow(0 0 16px #fff);
-        animation: diamond-twinkle 2.2s ease-in-out infinite alternate;
-      }
-      @keyframes diamond-twinkle {
-        0% { opacity: .18; transform: scale(.45) rotate(0deg); }
-        100% { opacity: 1; transform: scale(1.35) rotate(45deg); }
+      .ambient-blob { position: absolute; width: 640px; height: 640px; border-radius: 50%; will-change: transform; animation: ambient-blob-drift 20s ease-in-out infinite; }
+      .blob-cyan { top: -210px; right: -120px; background: radial-gradient(circle, rgba(103,232,249,.34), transparent 68%); }
+      .blob-pink { top: -150px; left: -170px; background: radial-gradient(circle, rgba(240,171,252,.3), transparent 68%); animation-delay: -6s; }
+      .blob-mint { top: 38%; right: -220px; background: radial-gradient(circle, rgba(110,231,183,.26), transparent 68%); animation-delay: -11s; }
+      .blob-gold { bottom: -240px; left: -110px; background: radial-gradient(circle, rgba(253,230,138,.22), transparent 68%); animation-delay: -4s; }
+      @keyframes ambient-blob-drift {
+        0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+        33% { transform: translate3d(44px, -32px, 0) scale(1.06); }
+        66% { transform: translate3d(-32px, 24px, 0) scale(.95); }
       }
 
-      /* Shooting Crystal Meteors */
-      .ambient-meteor { position: absolute; height: 3px; border-radius: 3px; background: linear-gradient(90deg, transparent, var(--meteor-tail) 38%, #fff 78%, var(--meteor-head)); box-shadow: 0 0 12px var(--meteor-glow), 0 0 28px var(--meteor-glow); opacity: 0; animation: ambient-meteor 5.2s linear infinite; }
-      .ambient-meteor::before { content: ''; position: absolute; top: -28px; right: -27px; width: 60px; height: 60px; border-radius: 50%; background: radial-gradient(circle, #fff, var(--meteor-glow) 32%, transparent 74%); filter: blur(3px); }
-      .ambient-meteor::after { content: ''; position: absolute; top: -5px; right: 30px; width: 4px; height: 4px; border-radius: 50%; background: #fff; box-shadow: -20px 8px 0 var(--meteor-head), -46px -8px 0 #fff, -72px 7px 0 var(--meteor-tail), -105px -6px 0 #fff, -135px 5px 0 var(--meteor-head); animation: meteor-glitter .45s ease-in-out infinite alternate; }
-      .ambient-meteor i, .ambient-meteor b, .ambient-meteor em { position: absolute; display: block; background: #fff; clip-path: polygon(50% 0, 60% 39%, 100% 50%, 60% 61%, 50% 100%, 40% 61%, 0 50%, 40% 39%); filter: drop-shadow(0 0 8px var(--meteor-head)) drop-shadow(0 0 14px #fff); animation: meteor-head-twinkle .7s ease-in-out infinite alternate; }
-      .ambient-meteor i { top: -12px; right: -10px; width: 26px; height: 26px; }
-      .ambient-meteor b { top: -6px; right: 50px; width: 13px; height: 13px; animation-delay: -.35s; }
-      .ambient-meteor em { top: -4px; right: 112px; width: 9px; height: 9px; animation-delay: -.65s; }
-
-      /* Flying Santa Sleigh */
+      /* Flying Santa Sleigh — pure compositor transform3d + opacity */
       .santa-sleigh {
         position: absolute;
         top: 118px;
@@ -257,62 +231,29 @@ type StarDecoration = {
         gap: 10px;
         font-size: 20px;
         white-space: nowrap;
-        filter: drop-shadow(0 0 12px rgba(103,232,249,.95)) drop-shadow(0 0 24px rgba(240,171,252,.85));
-        animation: santa-fly-across 19s linear infinite;
+        text-shadow: 0 0 12px rgba(103,232,249,.95), 0 0 22px rgba(240,171,252,.8);
+        will-change: transform, opacity;
+        animation: santa-fly-across 20s linear infinite;
       }
       .sleigh-trail {
         font-size: 14px;
         color: #fde68a;
         letter-spacing: 3px;
-        animation: meteor-glitter .6s ease-in-out infinite alternate;
+        animation: sleigh-twinkle .65s ease-in-out infinite alternate;
+      }
+      @keyframes sleigh-twinkle {
+        from { opacity: .45; transform: scale(.85); }
+        to { opacity: 1; transform: scale(1.15); }
       }
       @keyframes santa-fly-across {
-        0% { transform: translateX(0) translateY(16px) rotate(-3deg); opacity: 0; }
+        0% { transform: translate3d(0, 16px, 0) rotate(-3deg); opacity: 0; }
         6% { opacity: .95; }
-        45% { transform: translateX(62vw) translateY(-22px) rotate(2deg); opacity: .95; }
+        45% { transform: translate3d(62vw, -22px, 0) rotate(2deg); opacity: .95; }
         92% { opacity: .95; }
-        100% { transform: translateX(130vw) translateY(10px) rotate(-2deg); opacity: 0; }
+        100% { transform: translate3d(130vw, 10px, 0) rotate(-2deg); opacity: 0; }
       }
 
-      /* ── CRYSTAL SNOWSTORM OVERLAY ── */
-      .snowstorm { position: fixed; inset: 0; z-index: 45; overflow: hidden; pointer-events: none; }
-      .snowflake {
-        position: absolute;
-        top: -40px;
-        line-height: 1;
-        text-shadow: 0 0 8px currentColor, 0 0 16px rgba(255,255,255,.85);
-        animation: snowfall linear infinite;
-        will-change: transform;
-      }
-      @keyframes snowfall {
-        0% { transform: translate3d(0, -5vh, 0) rotate(0deg); }
-        50% { transform: translate3d(var(--snow-drift), 50vh, 0) rotate(180deg); }
-        100% { transform: translate3d(calc(var(--snow-drift) * -0.6), 108vh, 0) rotate(360deg); }
-      }
-
-      /* ── POINTER SPARKLE & SNOWFLAKE TRAIL ── */
-      .sparkle-trail { position: fixed; inset: 0; z-index: 80; pointer-events: none; }
-      .cursor-glow { position: fixed; top: 0; left: 0; width: 68px; height: 68px; opacity: 0; pointer-events: none; will-change: transform; transition: opacity .16s ease-out; }
-      .cursor-glow::before { content: ''; position: absolute; inset: 2px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.96) 0%, rgba(103,232,249,.72) 22%, rgba(240,171,252,.48) 46%, rgba(110,231,183,.22) 64%, transparent 78%); filter: blur(3px); animation: cursor-aura 1.1s ease-in-out infinite alternate; }
-      .cursor-glow::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 16% 31%, #fff 0 2px, transparent 3px), radial-gradient(circle at 81% 20%, #67e8f9 0 2.2px, transparent 3.2px), radial-gradient(circle at 85% 73%, #f0abfc 0 2px, transparent 3px), radial-gradient(circle at 26% 82%, #fde68a 0 2px, transparent 3px); filter: drop-shadow(0 0 6px #67e8f9); animation: cursor-glints 1.6s linear infinite; }
-      .pointer-spark { position: absolute; display: grid; place-items: center; line-height: 1; filter: drop-shadow(0 0 10px currentColor) drop-shadow(0 0 18px #fff); animation: pointer-spark-fade .95s cubic-bezier(.2,.7,.3,1) both; }
-      .pointer-spark svg { display: block; width: 100%; height: 100%; }
-      .pointer-spark.spark-b { animation-name: pointer-spark-fade-b; }
-      .pointer-spark.spark-large { filter: drop-shadow(0 0 12px currentColor) drop-shadow(0 0 22px currentColor); }
-      .pointer-spark.spark-dot { border-radius: 50%; background: currentColor; box-shadow: 0 0 10px currentColor, 0 0 18px #fff; }
-      .pointer-spark.spark-dot svg { display: none; }
-      .pointer-spark.spark-flake { font-weight: 700; text-shadow: 0 0 10px currentColor, 0 0 18px #fff; }
-
-      @keyframes ambient-blob-drift { 0%,100% { transform: translate(0,0) scale(1); } 33% { transform: translate(48px,-36px) scale(1.08); } 66% { transform: translate(-36px,28px) scale(.94); } }
-      @keyframes ambient-meteor { 0% { transform: rotate(var(--meteor-angle)) translateX(-240px); opacity: 0; } 6% { opacity: 1; } 36% { opacity: 1; } 51%,100% { transform: rotate(var(--meteor-angle)) translateX(1100px); opacity: 0; } }
-      @keyframes meteor-glitter { from { opacity: .4; transform: scale(.75); } to { opacity: 1; transform: scale(1.25); } }
-      @keyframes meteor-head-twinkle { from { scale: .85; rotate: 0deg; } to { scale: 1.25; rotate: 90deg; } }
-      @keyframes cursor-aura { from { opacity: .75; scale: .84; } to { opacity: 1; scale: 1.18; } }
-      @keyframes cursor-glints { 0% { opacity: .6; rotate: 0deg; scale: .85; } 50% { opacity: 1; scale: 1.16; } 100% { opacity: .6; rotate: 180deg; scale: .85; } }
-      @keyframes pointer-spark-fade { 0% { opacity: 1; transform: translate(-50%,-50%) scale(1.15) rotate(0); } 100% { opacity: 0; transform: translate(calc(-50% + var(--spark-x)),calc(-50% + var(--spark-y))) scale(.15) rotate(200deg); } }
-      @keyframes pointer-spark-fade-b { 0% { opacity: 1; transform: translate(-50%,-50%) scale(1.15) rotate(0); } 100% { opacity: 0; transform: translate(calc(-50% + var(--spark-x)),calc(-50% + var(--spark-y))) scale(.15) rotate(-180deg); } }
-
-      /* ── TOPBAR WRAP + FAIRY LIGHTS + ICICLES ── */
+      /* ── TOPBAR WRAP + FAIRY LIGHTS + ICICLES (pure opacity + scale, zero filter animation) ── */
       .topbar-wrap {
         position: relative;
         z-index: 2;
@@ -335,7 +276,8 @@ type StarDecoration = {
         height: 15px;
         border-radius: 50% 50% 55% 55%;
         background: radial-gradient(circle at 35% 35%, #fff 0%, var(--bulb) 55%);
-        box-shadow: 0 0 10px var(--bulb), 0 0 22px var(--bulb), 0 0 34px var(--bulb);
+        box-shadow: 0 0 10px var(--bulb), 0 0 22px var(--bulb);
+        will-change: transform, opacity;
         animation: bulb-twinkle-a 1.15s ease-in-out infinite;
       }
       .fairy-bulb::before {
@@ -350,12 +292,12 @@ type StarDecoration = {
       }
       .fairy-bulb.odd { animation-name: bulb-twinkle-b; }
       @keyframes bulb-twinkle-a {
-        0%, 100% { opacity: 1; transform: scale(1.14); filter: brightness(1.35); }
-        50% { opacity: .48; transform: scale(.88); filter: brightness(.8); }
+        0%, 100% { opacity: 1; transform: scale3d(1.16, 1.16, 1); }
+        50% { opacity: .42; transform: scale3d(.86, .86, 1); }
       }
       @keyframes bulb-twinkle-b {
-        0%, 100% { opacity: .48; transform: scale(.88); filter: brightness(.8); }
-        50% { opacity: 1; transform: scale(1.14); filter: brightness(1.35); }
+        0%, 100% { opacity: .42; transform: scale3d(.86, .86, 1); }
+        50% { opacity: 1; transform: scale3d(1.16, 1.16, 1); }
       }
 
       .topbar {
@@ -367,7 +309,7 @@ type StarDecoration = {
           radial-gradient(circle at 12% 20%, rgba(255,255,255,.32) 0 1.5px, transparent 2.5px) padding-box,
           radial-gradient(circle at 48% 82%, rgba(165,243,252,.45) 0 1.5px, transparent 2.5px) padding-box,
           radial-gradient(circle at 84% 28%, rgba(240,171,252,.45) 0 2px, transparent 3px) padding-box,
-          linear-gradient(125deg, rgba(12, 39, 78, .82), rgba(28, 32, 92, .78) 48%, rgba(10, 62, 78, .84)) padding-box,
+          linear-gradient(125deg, rgba(12, 39, 78, .86), rgba(28, 32, 92, .84) 48%, rgba(10, 62, 78, .88)) padding-box,
           linear-gradient(110deg, #ffffff, #67e8f9 22%, #f0abfc 48%, #fde68a 72%, #6ee7b7 90%, #ffffff) border-box;
         box-shadow:
           inset 0 2px 12px rgba(255,255,255,.45),
@@ -375,7 +317,7 @@ type StarDecoration = {
           0 0 28px rgba(103,232,249,.45),
           0 0 56px rgba(240,171,252,.28),
           0 18px 46px -16px rgba(2, 8, 24, .85);
-        backdrop-filter: blur(22px) saturate(190%);
+        backdrop-filter: blur(16px);
       }
       .snow-cap {
         position: absolute;
@@ -385,11 +327,11 @@ type StarDecoration = {
         height: 9px;
         border-radius: 999px;
         background: linear-gradient(180deg, #ffffff 0%, #e0f2fe 65%, rgba(165,243,252,0) 100%);
-        filter: drop-shadow(0 0 8px rgba(255,255,255,.9));
+        box-shadow: 0 0 10px rgba(255,255,255,.85);
         pointer-events: none;
       }
 
-      /* Hanging Crystal Icicles */
+      /* Hanging Crystal Icicles — static translucent shard, opacity-only shimmer */
       .icicle-fringe {
         display: flex;
         justify-content: space-between;
@@ -400,14 +342,14 @@ type StarDecoration = {
       }
       .icicle {
         width: 7px;
-        background: linear-gradient(180deg, rgba(255,255,255,.95) 0%, rgba(165,243,252,.78) 52%, rgba(240,171,252,.35) 85%, transparent 100%);
+        background: linear-gradient(180deg, #ffffff 0%, rgba(165,243,252,.85) 54%, rgba(240,171,252,.42) 86%, transparent 100%);
         clip-path: polygon(0 0, 100% 0, 50% 100%);
-        filter: drop-shadow(0 0 6px rgba(165,243,252,.85));
-        animation: icicle-shimmer 2.6s ease-in-out infinite alternate;
+        will-change: opacity;
+        animation: icicle-shimmer 2.4s ease-in-out infinite alternate;
       }
       @keyframes icicle-shimmer {
-        from { opacity: .68; filter: drop-shadow(0 0 4px rgba(165,243,252,.6)); }
-        to { opacity: 1; filter: drop-shadow(0 0 10px rgba(255,255,255,.95)) drop-shadow(0 0 14px rgba(240,171,252,.75)); }
+        from { opacity: .55; }
+        to { opacity: 1; }
       }
 
       .brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
@@ -424,7 +366,7 @@ type StarDecoration = {
           0 0 42px rgba(240,171,252,.65),
           inset 0 0 10px #fff;
       }
-      .brand-mark svg { width: 27px; height: 27px; filter: drop-shadow(0 0 6px #fff); animation: spin-slow 12s linear infinite; }
+      .brand-mark svg { width: 27px; height: 27px; will-change: transform; animation: spin-slow 14s linear infinite; }
       .orbit-spark {
         position: absolute;
         top: -8px;
@@ -432,6 +374,7 @@ type StarDecoration = {
         font-size: 15px;
         color: #fde047;
         text-shadow: 0 0 8px #fff, 0 0 14px #fde047;
+        will-change: transform, opacity;
         animation: tab-glint 1.2s ease-in-out infinite alternate;
       }
       @keyframes spin-slow { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
@@ -449,7 +392,7 @@ type StarDecoration = {
       .tabs {
         display: flex;
         gap: 7px; padding: 6px; border-radius: 999px;
-        background: rgba(6, 22, 48, .66);
+        background: rgba(6, 22, 48, .72);
         border: 1.5px solid rgba(165, 243, 252, .55);
         box-shadow: inset 0 0 16px rgba(103,232,249,.22), 0 0 18px rgba(103,232,249,.25);
       }
@@ -506,7 +449,7 @@ type StarDecoration = {
       app-uat-verdicts, app-mail-tracking, app-main-merges { display: block; position: relative; z-index: 1; }
 
       @media (prefers-reduced-motion: reduce) {
-        .holo-ambience, .sparkle-trail, .snowstorm { display: none; }
+        .holo-ambience, .fg-fx-canvas { display: none; }
         .tab.active::before, .fairy-bulb, .icicle, .brand-mark svg { animation: none; }
       }
       @media (max-width: 1320px) {
@@ -530,8 +473,8 @@ type StarDecoration = {
   ],
 })
 export class AppComponent implements AfterViewInit, OnDestroy {
-  @ViewChild('ambience') private ambience!: ElementRef<HTMLElement>;
-  @ViewChild('cursorGlow') private cursorGlow!: ElementRef<HTMLElement>;
+  @ViewChild('bgCanvas') private bgCanvasRef!: ElementRef<HTMLCanvasElement>;
+  @ViewChild('fgCanvas') private fgCanvasRef!: ElementRef<HTMLCanvasElement>;
   tab: Tab = tabFromHash();
 
   readonly fairyBulbs: string[] = Array.from({ length: 22 }, (_, i) =>
@@ -542,153 +485,116 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     18, 10, 26, 13, 21, 9, 29, 14, 19, 11, 27, 15, 22, 10, 31, 13, 20, 12, 25, 11, 28, 14, 18, 10, 24, 12
   ];
 
-  readonly snowflakes: SnowflakeDecoration[] = Array.from({ length: 44 }, (_, id) => {
-    const glyphs = ['❄', '❅', '❆', '✦'];
-    const colors = ['#ffffff', '#a5f3fc', '#f0abfc', '#fde68a', '#bae6fd', '#6ee7b7'];
-    return {
-      id,
-      left: Math.round((id / 44) * 100 + (Math.random() * 3 - 1.5)),
-      size: 11 + (id % 5) * 4,
-      duration: `${(7.5 + (id % 7) * 1.4).toFixed(1)}s`,
-      delay: `${(-(id * 0.43)).toFixed(2)}s`,
-      drift: `${(id % 2 === 0 ? 1 : -1) * (22 + (id % 4) * 14)}px`,
-      glyph: glyphs[id % glyphs.length],
-      color: colors[id % colors.length],
-      opacity: 0.55 + (id % 4) * 0.14,
-    };
-  });
+  // Offscreen pre-rendered sprites (zero runtime shadowBlur, zero DOM thrashing, zero Angular CD!)
+  private starSprites = new Map<string, HTMLCanvasElement>();
+  private dotSprites = new Map<string, HTMLCanvasElement>();
+  private flakeSprites = new Map<string, HTMLCanvasElement>();
+  private auraSprite: HTMLCanvasElement | null = null;
 
-  readonly stars: StarDecoration[] = Array.from({ length: 30 }, (_, id) => {
-    const colors = ['#ffffff', '#67e8f9', '#f0abfc', '#fde68a', '#6ee7b7'];
-    return {
-      id,
-      top: (id * 17 + 7) % 94,
-      left: (id * 29 + 5) % 96,
-      size: 7 + (id % 4) * 5,
-      delay: `${(-(id * 0.27)).toFixed(2)}s`,
-      duration: `${(1.3 + (id % 5) * 0.35).toFixed(2)}s`,
-      color: colors[id % colors.length],
-    };
-  });
+  private stars: CanvasStar[] = [];
+  private meteors: CanvasMeteor[] = [];
+  private snowflakes: CanvasSnowflake[] = [];
+  private sparks: PointerSpark[] = [];
 
-  readonly meteors: MeteorDecoration[] = Array.from({ length: 15 }, (_, id) =>
-    this.createMeteor(id, `${-(id * .42).toFixed(2)}s`));
-
-  sparks: Array<{ id: number; x: number; y: number; size: number; color: string; dx: number; dy: number; alternate: number; dot: boolean; large: boolean; flake: boolean }> = [];
-  private sparkId = 0;
+  private viewW = window.innerWidth || 1280;
+  private viewH = window.innerHeight || 800;
+  private rafId = 0;
+  private lastTs = 0;
+  private sparkCounter = 0;
   private lastSpark = { x: -999, y: -999, time: 0 };
-  private cursorFrame = 0;
-  private cursorPosition = { x: 0, y: 0 };
+  private cursor = { x: -999, y: -999, visible: false, phase: 0 };
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  private readonly sparkColors = ['#ffffff', '#67e8f9', '#f0abfc', '#fde68a', '#6ee7b7', '#a5f3fc', '#fda4af'];
 
-  private readonly onPointerMoveOutsideAngular = (event: PointerEvent): void => {
-    this.moveCursorGlow(event);
-    this.onPointerMove(event);
+  private readonly onResize = (): void => {
+    this.resizeCanvases();
   };
-  private readonly hideCursorGlow = (): void => {
-    if (this.cursorFrame) window.cancelAnimationFrame(this.cursorFrame);
-    this.cursorFrame = 0;
-    this.cursorGlow.nativeElement.style.opacity = '0';
+
+  private readonly onVisibilityChange = (): void => {
+    if (document.hidden) {
+      if (this.rafId) {
+        window.cancelAnimationFrame(this.rafId);
+        this.rafId = 0;
+      }
+    } else if (!this.reducedMotion.matches && !this.rafId) {
+      this.lastTs = performance.now();
+      this.rafId = window.requestAnimationFrame(this.tick);
+    }
   };
-  private readonly onMeteorIterationOutsideAngular = (event: AnimationEvent): void => {
-    const target = event.target;
-    if (!(target instanceof HTMLElement) || !target.classList.contains('ambient-meteor') ||
-        !event.animationName.endsWith('ambient-meteor')) return;
-    const meteor = this.meteors[Number(target.dataset['meteorId'])];
-    if (!meteor) return;
-    this.zone.run(() => Object.assign(meteor, this.createMeteor(meteor.id, meteor.delay)));
+
+  private readonly onPointerMove = (event: PointerEvent): void => {
+    if (event.pointerType === 'touch' || this.reducedMotion.matches) {
+      this.cursor.visible = false;
+      return;
+    }
+    this.cursor.x = event.clientX;
+    this.cursor.y = event.clientY;
+    this.cursor.visible = true;
+
+    const now = performance.now();
+    if (now - this.lastSpark.time < 60 ||
+        (now - this.lastSpark.time < 100 && Math.hypot(event.clientX - this.lastSpark.x, event.clientY - this.lastSpark.y) < 15)) {
+      return;
+    }
+    this.lastSpark = { x: event.clientX, y: event.clientY, time: now };
+
+    const glyphs = ['❄', '❅', '❆'];
+    for (let i = 0; i < 7; i++) {
+      const id = ++this.sparkCounter;
+      const color = PALETTE[id % PALETTE.length];
+      const isDot = i === 2 || i === 6;
+      const isFlake = !isDot && (i === 1 || i === 4);
+      const isLarge = i === 0 || i === 3;
+      const kind: PointerSpark['kind'] = isDot ? 'dot' : isFlake ? 'flake' : 'star';
+      const spriteKey = isFlake ? `${glyphs[id % glyphs.length]}|${color}` : color;
+
+      this.sparks.push({
+        x: event.clientX + (Math.random() * 44 - 22),
+        y: event.clientY + (Math.random() * 44 - 22),
+        dx: Math.random() * 94 - 47,
+        dy: Math.random() * 84 - 24,
+        size: isDot ? 9 + Math.random() * 5 : isFlake ? 20 + Math.random() * 10 : isLarge ? 30 + Math.random() * 14 : 18 + Math.random() * 10,
+        rotDir: id % 2 === 0 ? 1 : -1,
+        life: 0,
+        kind,
+        spriteKey,
+      });
+    }
+    if (this.sparks.length > 84) {
+      this.sparks.splice(0, this.sparks.length - 84);
+    }
+  };
+
+  private readonly hideCursor = (): void => {
+    this.cursor.visible = false;
   };
 
   constructor(private readonly zone: NgZone) {}
 
   ngAfterViewInit(): void {
+    if (this.reducedMotion.matches) return;
     this.zone.runOutsideAngular(() => {
-      window.addEventListener('pointermove', this.onPointerMoveOutsideAngular, { passive: true });
-      window.addEventListener('blur', this.hideCursorGlow);
-      document.documentElement.addEventListener('pointerleave', this.hideCursorGlow);
-      this.ambience.nativeElement.addEventListener('animationiteration', this.onMeteorIterationOutsideAngular);
+      this.buildSprites();
+      this.resizeCanvases();
+      this.initScene();
+
+      window.addEventListener('resize', this.onResize, { passive: true });
+      window.addEventListener('pointermove', this.onPointerMove, { passive: true });
+      window.addEventListener('blur', this.hideCursor);
+      document.documentElement.addEventListener('pointerleave', this.hideCursor);
+      document.addEventListener('visibilitychange', this.onVisibilityChange);
+
+      this.lastTs = performance.now();
+      this.rafId = window.requestAnimationFrame(this.tick);
     });
   }
 
   ngOnDestroy(): void {
-    window.removeEventListener('pointermove', this.onPointerMoveOutsideAngular);
-    window.removeEventListener('blur', this.hideCursorGlow);
-    document.documentElement.removeEventListener('pointerleave', this.hideCursorGlow);
-    this.ambience.nativeElement.removeEventListener('animationiteration', this.onMeteorIterationOutsideAngular);
-    if (this.cursorFrame) window.cancelAnimationFrame(this.cursorFrame);
-  }
-
-  trackSpark(_index: number, spark: { id: number }): number { return spark.id; }
-  trackDecoration(_index: number, item: { id: number }): number { return item.id; }
-
-  private createMeteor(id: number, delay: string): MeteorDecoration {
-    const color = holoColors[Math.floor(Math.random() * holoColors.length)];
-    const edge = Math.floor(Math.random() * 3);
-    const across = 10 + Math.random() * 80;
-    const along = 6 + Math.random() * 62;
-    const angle = edge === 0 ? 18 + Math.random() * 24 :
-      edge === 1 ? 138 + Math.random() * 24 :
-      55 + Math.random() * 70;
-    return {
-      id,
-      top: edge === 2 ? -9 : along,
-      left: edge === 0 ? -8 : edge === 1 ? 106 : across,
-      width: 175 + Math.round(Math.random() * 85),
-      delay,
-      angle: `${angle.toFixed(1)}deg`,
-      tail: color.tail,
-      head: color.head,
-      glow: color.glow,
-    };
-  }
-
-  private moveCursorGlow(event: PointerEvent): void {
-    if (event.pointerType === 'touch' || this.reducedMotion.matches) {
-      this.hideCursorGlow();
-      return;
-    }
-    this.cursorPosition.x = event.clientX;
-    this.cursorPosition.y = event.clientY;
-    if (this.cursorFrame) return;
-    this.cursorFrame = window.requestAnimationFrame(() => {
-      this.cursorFrame = 0;
-      const glow = this.cursorGlow.nativeElement;
-      glow.style.transform = `translate3d(${this.cursorPosition.x - 34}px, ${this.cursorPosition.y - 34}px, 0)`;
-      glow.style.opacity = '1';
-    });
-  }
-
-  private onPointerMove(event: PointerEvent): void {
-    if (event.pointerType === 'touch' || this.reducedMotion.matches) return;
-    const now = performance.now();
-    if (now - this.lastSpark.time < 65 ||
-        (now - this.lastSpark.time < 105 && Math.hypot(event.clientX - this.lastSpark.x, event.clientY - this.lastSpark.y) < 15)) return;
-    this.lastSpark = { x: event.clientX, y: event.clientY, time: now };
-    const burst = Array.from({ length: 7 }, (_, index) => {
-      const id = ++this.sparkId;
-      const dot = index === 2 || index === 6;
-      const flake = !dot && (index === 1 || index === 4);
-      const large = index === 0 || index === 3;
-      return {
-        id,
-        x: event.clientX + Math.random() * 46 - 23,
-        y: event.clientY + Math.random() * 46 - 23,
-        size: dot ? 6 + Math.round(Math.random() * 5) : flake ? 16 + Math.round(Math.random() * 10) : large ? 26 + Math.round(Math.random() * 14) : 15 + Math.round(Math.random() * 11),
-        color: this.sparkColors[id % this.sparkColors.length],
-        dx: Math.round(Math.random() * 96 - 48),
-        dy: Math.round(Math.random() * 86 - 24),
-        alternate: id % 2,
-        dot,
-        large,
-        flake,
-      };
-    });
-    this.zone.run(() => { this.sparks = [...this.sparks.slice(-70), ...burst]; });
-    const ids = new Set(burst.map(spark => spark.id));
-    window.setTimeout(() => {
-      this.zone.run(() => { this.sparks = this.sparks.filter(spark => !ids.has(spark.id)); });
-    }, 950);
+    window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('pointermove', this.onPointerMove);
+    window.removeEventListener('blur', this.hideCursor);
+    document.documentElement.removeEventListener('pointerleave', this.hideCursor);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    if (this.rafId) window.cancelAnimationFrame(this.rafId);
   }
 
   open(tab: Tab): void {
@@ -699,5 +605,387 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   @HostListener('window:hashchange')
   onHashChange(): void {
     this.tab = tabFromHash();
+  }
+
+  // ── PRE-RENDERED SPRITE FACTORY (runs ONCE at startup) ──
+  private buildSprites(): void {
+    for (const color of PALETTE) {
+      this.starSprites.set(color, this.makeStarSprite(color));
+      this.dotSprites.set(color, this.makeDotSprite(color));
+      for (const glyph of ['❄', '❅', '❆', '✦']) {
+        this.flakeSprites.set(`${glyph}|${color}`, this.makeFlakeSprite(glyph, color));
+      }
+    }
+    this.auraSprite = this.makeAuraSprite();
+  }
+
+  private makeStarSprite(color: string): HTMLCanvasElement {
+    const s = 64;
+    const c = document.createElement('canvas');
+    c.width = s;
+    c.height = s;
+    const g = c.getContext('2d')!;
+    const cx = s / 2;
+
+    // Soft outer radial glow
+    const halo = g.createRadialGradient(cx, cx, 1, cx, cx, cx * 0.92);
+    halo.addColorStop(0, '#ffffff');
+    halo.addColorStop(0.22, color);
+    halo.addColorStop(0.55, this.withAlpha(color, 0.28));
+    halo.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = halo;
+    g.beginPath();
+    g.arc(cx, cx, cx * 0.92, 0, Math.PI * 2);
+    g.fill();
+
+    // Crisp 4-point diamond star
+    g.save();
+    g.translate(cx, cx);
+    g.fillStyle = color;
+    g.shadowColor = '#ffffff';
+    g.shadowBlur = 6;
+    const outer = cx * 0.72;
+    const inner = outer * 0.22;
+    g.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const a0 = (i * Math.PI) / 2;
+      const a1 = a0 + Math.PI / 4;
+      if (i === 0) g.moveTo(Math.cos(a0) * outer, Math.sin(a0) * outer);
+      else g.lineTo(Math.cos(a0) * outer, Math.sin(a0) * outer);
+      g.lineTo(Math.cos(a1) * inner, Math.sin(a1) * inner);
+    }
+    g.closePath();
+    g.fill();
+
+    // Brilliant white center core
+    g.fillStyle = '#ffffff';
+    g.beginPath();
+    g.arc(0, 0, 3.2, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+    return c;
+  }
+
+  private makeDotSprite(color: string): HTMLCanvasElement {
+    const s = 32;
+    const c = document.createElement('canvas');
+    c.width = s;
+    c.height = s;
+    const g = c.getContext('2d')!;
+    const cx = s / 2;
+    const grad = g.createRadialGradient(cx, cx, 1, cx, cx, cx * 0.9);
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(0.32, color);
+    grad.addColorStop(0.68, this.withAlpha(color, 0.32));
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(cx, cx, cx * 0.9, 0, Math.PI * 2);
+    g.fill();
+    return c;
+  }
+
+  private makeFlakeSprite(glyph: string, color: string): HTMLCanvasElement {
+    const s = 56;
+    const c = document.createElement('canvas');
+    c.width = s;
+    c.height = s;
+    const g = c.getContext('2d')!;
+    const cx = s / 2;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = '28px "Segoe UI Symbol", "Apple Color Emoji", sans-serif';
+    g.shadowColor = color;
+    g.shadowBlur = 10;
+    g.fillStyle = color;
+    g.fillText(glyph, cx, cx);
+    g.shadowColor = '#ffffff';
+    g.shadowBlur = 4;
+    g.fillText(glyph, cx, cx);
+    return c;
+  }
+
+  private makeAuraSprite(): HTMLCanvasElement {
+    const s = 128;
+    const c = document.createElement('canvas');
+    c.width = s;
+    c.height = s;
+    const g = c.getContext('2d')!;
+    const cx = s / 2;
+    const grad = g.createRadialGradient(cx, cx, 2, cx, cx, cx * 0.95);
+    grad.addColorStop(0, 'rgba(255,255,255,.95)');
+    grad.addColorStop(0.22, 'rgba(103,232,249,.68)');
+    grad.addColorStop(0.46, 'rgba(240,171,252,.42)');
+    grad.addColorStop(0.68, 'rgba(110,231,183,.18)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(cx, cx, cx * 0.95, 0, Math.PI * 2);
+    g.fill();
+    return c;
+  }
+
+  private withAlpha(hex: string, alpha: number): string {
+    const n = parseInt(hex.slice(1), 16);
+    const r = (n >> 16) & 255;
+    const g = (n >> 8) & 255;
+    const b = n & 255;
+    return `rgba(${r},${g},${b},${alpha})`;
+  }
+
+  private resizeCanvases(): void {
+    this.viewW = window.innerWidth || 1280;
+    this.viewH = window.innerHeight || 800;
+    // Cap DPR at 1.5 so 4K/HiDPI screens stay crisp without quadrupling pixel fill-rate
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    for (const ref of [this.bgCanvasRef, this.fgCanvasRef]) {
+      const el = ref?.nativeElement;
+      if (!el) continue;
+      el.width = Math.round(this.viewW * dpr);
+      el.height = Math.round(this.viewH * dpr);
+      const ctx = el.getContext('2d');
+      ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+  }
+
+  private initScene(): void {
+    const starColors = ['#ffffff', '#67e8f9', '#f0abfc', '#fde68a', '#6ee7b7'];
+    this.stars = Array.from({ length: 30 }, (_, id) => ({
+      xPct: ((id * 29 + 5) % 96) / 100,
+      yPct: ((id * 17 + 7) % 94) / 100,
+      size: 16 + (id % 4) * 8,
+      phase: id * 0.75,
+      speed: 1.4 + (id % 5) * 0.35,
+      color: starColors[id % starColors.length],
+    }));
+
+    this.meteors = Array.from({ length: 15 }, (_, id) => this.spawnMeteor(true, id));
+
+    const glyphs = ['❄', '❅', '❆', '✦'];
+    const snowColors = ['#ffffff', '#a5f3fc', '#f0abfc', '#fde68a', '#67e8f9', '#6ee7b7'];
+    this.snowflakes = Array.from({ length: 44 }, (_, id) => {
+      const glyph = glyphs[id % glyphs.length];
+      const color = snowColors[id % snowColors.length];
+      return {
+        x: (id / 44) * this.viewW + (Math.random() * 24 - 12),
+        y: Math.random() * this.viewH,
+        size: 18 + (id % 5) * 6,
+        vy: 38 + (id % 6) * 14,
+        driftAmp: 18 + (id % 4) * 10,
+        driftFreq: 0.7 + (id % 5) * 0.22,
+        phase: Math.random() * Math.PI * 2,
+        rot: Math.random() * Math.PI * 2,
+        vRot: (id % 2 === 0 ? 1 : -1) * (0.45 + (id % 4) * 0.2),
+        alpha: 0.55 + (id % 4) * 0.14,
+        spriteKey: `${glyph}|${color}`,
+      };
+    });
+  }
+
+  private spawnMeteor(initial = false, idx = 0): CanvasMeteor {
+    const palette = METEOR_PALETTES[Math.floor(Math.random() * METEOR_PALETTES.length)];
+    const edge = Math.floor(Math.random() * 3);
+    const angleDeg =
+      edge === 0 ? 18 + Math.random() * 24 :
+      edge === 1 ? 138 + Math.random() * 24 :
+      55 + Math.random() * 70;
+    const angleRad = (angleDeg * Math.PI) / 180;
+    const x = edge === 0 ? -80 : edge === 1 ? this.viewW + 80 : (0.1 + Math.random() * 0.8) * this.viewW;
+    const y = edge === 2 ? -80 : (0.06 + Math.random() * 0.62) * this.viewH;
+    const travelMax = 980 + Math.random() * 320;
+    return {
+      x,
+      y,
+      angleRad,
+      cos: Math.cos(angleRad),
+      sin: Math.sin(angleRad),
+      length: 175 + Math.random() * 85,
+      progress: initial ? (idx / 15) * travelMax : 0,
+      travelMax,
+      speed: 420 + Math.random() * 140,
+      cooldown: initial ? 0 : Math.random() * 1.4,
+      palette,
+      twinklePhase: Math.random() * Math.PI * 2,
+    };
+  }
+
+  // ── SINGLE 60/120FPS ANIMATION LOOP OUTSIDE ANGULAR ZONE ──
+  private readonly tick = (ts: number): void => {
+    const dt = Math.min((ts - this.lastTs) / 1000, 0.05);
+    this.lastTs = ts;
+
+    this.drawBackground(dt);
+    this.drawForeground(dt);
+
+    this.rafId = window.requestAnimationFrame(this.tick);
+  };
+
+  private drawBackground(dt: number): void {
+    const ctx = this.bgCanvasRef?.nativeElement.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, this.viewW, this.viewH);
+
+    // 1. Stationary Twinkling 4-Point Diamond Stars (30)
+    for (let i = 0; i < this.stars.length; i++) {
+      const st = this.stars[i];
+      st.phase += st.speed * dt;
+      const t = (Math.sin(st.phase) + 1) * 0.5;
+      const alpha = 0.18 + t * 0.82;
+      const scale = 0.5 + t * 0.85;
+      const sprite = this.starSprites.get(st.color);
+      if (!sprite) continue;
+
+      const x = st.xPct * this.viewW;
+      const y = st.yPct * this.viewH;
+      const drawSize = st.size * scale;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y);
+      ctx.rotate(t * (Math.PI / 4));
+      ctx.drawImage(sprite, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
+      ctx.restore();
+    }
+
+    // 2. Shooting Aurora Crystal Meteors (15)
+    for (let i = 0; i < this.meteors.length; i++) {
+      const m = this.meteors[i];
+      if (m.cooldown > 0) {
+        m.cooldown -= dt;
+        continue;
+      }
+      m.progress += m.speed * dt;
+      m.twinklePhase += dt * 7;
+
+      if (m.progress >= m.travelMax) {
+        this.meteors[i] = this.spawnMeteor(false);
+        continue;
+      }
+
+      const ratio = m.progress / m.travelMax;
+      const alpha = ratio < 0.12 ? ratio / 0.12 : ratio > 0.72 ? Math.max(0, (1 - ratio) / 0.28) : 1;
+      if (alpha <= 0.02) continue;
+
+      const headX = m.x + m.cos * m.progress;
+      const headY = m.y + m.sin * m.progress;
+      const tailX = headX - m.cos * m.length;
+      const tailY = headY - m.sin * m.length;
+
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.95;
+
+      // Glowing comet streak
+      const grad = ctx.createLinearGradient(tailX, tailY, headX, headY);
+      grad.addColorStop(0, 'rgba(255,255,255,0)');
+      grad.addColorStop(0.42, m.palette.tail);
+      grad.addColorStop(0.82, '#ffffff');
+      grad.addColorStop(1, m.palette.head);
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(tailX, tailY);
+      ctx.lineTo(headX, headY);
+      ctx.stroke();
+
+      // Pre-rendered diamond stars on head + 2 trailing glints
+      const starSprite = this.starSprites.get(m.palette.colorKey) ?? this.starSprites.get('#ffffff')!;
+      const dotSprite = this.dotSprites.get(m.palette.colorKey)!;
+      const pulse = 0.85 + Math.sin(m.twinklePhase) * 0.22;
+
+      const hSize = 36 * pulse;
+      ctx.drawImage(starSprite, headX - hSize * 0.5, headY - hSize * 0.5, hSize, hSize);
+
+      const m1X = headX - m.cos * 52;
+      const m1Y = headY - m.sin * 52;
+      ctx.drawImage(starSprite, m1X - 10, m1Y - 10, 20, 20);
+
+      const m2X = headX - m.cos * 110;
+      const m2Y = headY - m.sin * 110;
+      ctx.drawImage(dotSprite, m2X - 7, m2Y - 7, 14, 14);
+
+      ctx.restore();
+    }
+  }
+
+  private drawForeground(dt: number): void {
+    const ctx = this.fgCanvasRef?.nativeElement.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, this.viewW, this.viewH);
+
+    // 1. Falling Crystal Snowflakes (44)
+    for (let i = 0; i < this.snowflakes.length; i++) {
+      const sf = this.snowflakes[i];
+      sf.y += sf.vy * dt;
+      sf.phase += sf.driftFreq * dt;
+      sf.rot += sf.vRot * dt;
+
+      if (sf.y > this.viewH + 36) {
+        sf.y = -32;
+        sf.x = Math.random() * this.viewW;
+      }
+
+      const sprite = this.flakeSprites.get(sf.spriteKey);
+      if (!sprite) continue;
+
+      const drawX = sf.x + Math.sin(sf.phase) * sf.driftAmp;
+      ctx.save();
+      ctx.globalAlpha = sf.alpha;
+      ctx.translate(drawX, sf.y);
+      ctx.rotate(sf.rot);
+      ctx.drawImage(sprite, -sf.size * 0.5, -sf.size * 0.5, sf.size, sf.size);
+      ctx.restore();
+    }
+
+    // 2. Glowing Cursor Aura + Orbiting Glints
+    if (this.cursor.visible && this.auraSprite) {
+      this.cursor.phase += dt * 3.2;
+      const auraPulse = 0.88 + Math.sin(this.cursor.phase * 1.4) * 0.14;
+      const auraSize = 68 * auraPulse;
+      ctx.save();
+      ctx.globalAlpha = 0.92;
+      ctx.drawImage(this.auraSprite, this.cursor.x - auraSize * 0.5, this.cursor.y - auraSize * 0.5, auraSize, auraSize);
+
+      const glintColors = ['#ffffff', '#67e8f9', '#f0abfc', '#fde68a'];
+      for (let k = 0; k < 4; k++) {
+        const ang = this.cursor.phase + (k * Math.PI) / 2;
+        const gx = this.cursor.x + Math.cos(ang) * 20;
+        const gy = this.cursor.y + Math.sin(ang) * 20;
+        const dot = this.dotSprites.get(glintColors[k]);
+        if (dot) ctx.drawImage(dot, gx - 5, gy - 5, 10, 10);
+      }
+      ctx.restore();
+    }
+
+    // 3. Pointer Burst Sparks (4-point diamond stars + spinning snowflakes + dots)
+    for (let i = this.sparks.length - 1; i >= 0; i--) {
+      const sp = this.sparks[i];
+      sp.life += dt / 0.92;
+      if (sp.life >= 1) {
+        this.sparks.splice(i, 1);
+        continue;
+      }
+
+      const ease = 1 - Math.pow(1 - sp.life, 2.2);
+      const x = sp.x + sp.dx * ease;
+      const y = sp.y + sp.dy * ease;
+      const alpha = 1 - sp.life;
+      const scale = 1.15 - sp.life * 0.95;
+      const drawSize = sp.size * scale;
+
+      const sprite =
+        sp.kind === 'flake' ? this.flakeSprites.get(sp.spriteKey) :
+        sp.kind === 'dot' ? this.dotSprites.get(sp.spriteKey) :
+        this.starSprites.get(sp.spriteKey);
+      if (!sprite) continue;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y);
+      if (sp.kind !== 'dot') {
+        ctx.rotate(sp.rotDir * sp.life * 3.3);
+      }
+      ctx.drawImage(sprite, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
+      ctx.restore();
+    }
   }
 }

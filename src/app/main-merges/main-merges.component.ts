@@ -247,10 +247,9 @@ const fmt = (f: Intl.DateTimeFormat, d: string | null | undefined) => {
       background:
         radial-gradient(circle at 18% 24%, rgba(255,255,255,.32) 0 1.5px, transparent 2.5px) padding-box,
         radial-gradient(circle at 84% 72%, rgba(165,243,252,.42) 0 1.5px, transparent 2.5px) padding-box,
-        linear-gradient(145deg, rgba(13, 42, 84, .82), rgba(26, 32, 90, .78)) padding-box,
+        linear-gradient(145deg, rgba(13, 42, 84, .9), rgba(26, 32, 90, .87)) padding-box,
         var(--metric-edge) border-box;
       box-shadow: inset 0 3px 0 rgba(255,255,255,.72), 0 0 20px rgba(103,232,249,.28), 0 18px 40px -22px rgba(2,8,24,.88);
-      backdrop-filter: blur(16px);
       font: inherit; color: inherit; text-align: left;
     }
     .metric:hover { box-shadow: inset 0 3px 0 #fff, 0 0 28px rgba(103,232,249,.68), 0 0 44px rgba(240,171,252,.4); }
@@ -285,7 +284,7 @@ const fmt = (f: Intl.DateTimeFormat, d: string | null | undefined) => {
     .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #fda4af; box-shadow: 0 0 10px #fda4af; flex: 0 0 8px; }
 
     .page { padding-bottom: 80px; }
-    .banner { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; border: 1.5px solid rgba(165,243,252,.5); background: rgba(10, 33, 68, .78); backdrop-filter: blur(14px); border-radius: 18px; padding: 12px 16px; margin-bottom: 14px; font-size: 14px; color: #e0f2fe; }
+    .banner { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; border: 1.5px solid rgba(165,243,252,.5); background: rgba(10, 33, 68, .9); border-radius: 18px; padding: 12px 16px; margin-bottom: 14px; font-size: 14px; color: #e0f2fe; }
     .banner.warn { color: #fde68a; border-color: rgba(253,224,71,.65); background: rgba(28, 36, 68, .82); box-shadow: 0 0 20px rgba(253,224,71,.22); }
 
     .list-panel {
@@ -296,7 +295,7 @@ const fmt = (f: Intl.DateTimeFormat, d: string | null | undefined) => {
         radial-gradient(circle at 86% 24%, rgba(165,243,252,.35) 0 2px, transparent 3px) padding-box,
         radial-gradient(circle at 0% 0%, rgba(103,232,249,.22), transparent 34%) padding-box,
         radial-gradient(circle at 100% 100%, rgba(240,171,252,.22), transparent 36%) padding-box,
-        linear-gradient(135deg, rgba(9, 30, 64, .8), rgba(22, 28, 82, .76) 52%, rgba(8, 52, 68, .8)) padding-box,
+        linear-gradient(135deg, rgba(9, 30, 64, .9), rgba(22, 28, 82, .87) 52%, rgba(8, 52, 68, .9)) padding-box,
         linear-gradient(120deg, #ffffff, #67e8f9 25%, #f0abfc 52%, #fde68a 76%, #6ee7b7) border-box;
       box-shadow:
         inset 0 3px 0 rgba(255,255,255,.75),
@@ -304,7 +303,6 @@ const fmt = (f: Intl.DateTimeFormat, d: string | null | undefined) => {
         0 0 34px rgba(103,232,249,.34),
         0 0 64px rgba(240,171,252,.22),
         0 26px 64px -26px rgba(2, 8, 22, .92);
-      backdrop-filter: blur(22px) saturate(180%);
     }
     .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
     .seg { display: flex; gap: 5px; padding: 5px; border-radius: 999px; background: rgba(6, 22, 48, .72); border: 1.5px solid rgba(165,243,252,.55); box-shadow: inset 0 0 14px rgba(103,232,249,.2); }

@@ -160,10 +160,9 @@ import { TicketDrawerComponent } from '../tickets/ticket-drawer.component';
       background:
         radial-gradient(circle at 18% 24%, rgba(255,255,255,.35) 0 1.5px, transparent 2.5px) padding-box,
         radial-gradient(circle at 84% 72%, rgba(165,243,252,.45) 0 1.5px, transparent 2.5px) padding-box,
-        linear-gradient(145deg, rgba(14, 45, 88, .85), rgba(28, 34, 94, .82)) padding-box,
+        linear-gradient(145deg, rgba(14, 45, 88, .91), rgba(28, 34, 94, .89)) padding-box,
         var(--metric-edge) border-box;
       box-shadow: inset 0 3px 0 rgba(255,255,255,.8), 0 0 24px rgba(103,232,249,.35), 0 18px 42px -20px rgba(2,8,24,.9);
-      backdrop-filter: blur(16px);
     }
     .metric:hover { box-shadow: inset 0 3px 0 #fff, 0 0 32px rgba(103,232,249,.75), 0 0 50px rgba(240,171,252,.45); }
     .metric::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(105deg, transparent 28%, rgba(103,232,249,.25) 42%, rgba(255,255,255,.78) 50%, rgba(240,171,252,.28) 58%, transparent 72%); opacity: 0; transform: translateX(-120%); pointer-events: none; }
@@ -191,7 +190,7 @@ import { TicketDrawerComponent } from '../tickets/ticket-drawer.component';
         radial-gradient(circle at 86% 24%, rgba(165,243,252,.35) 0 2px, transparent 3px) padding-box,
         radial-gradient(circle at 0% 0%, rgba(103,232,249,.22), transparent 34%) padding-box,
         radial-gradient(circle at 100% 100%, rgba(240,171,252,.22), transparent 36%) padding-box,
-        linear-gradient(135deg, rgba(9, 30, 64, .8), rgba(22, 28, 82, .76) 52%, rgba(8, 52, 68, .8)) padding-box,
+        linear-gradient(135deg, rgba(9, 30, 64, .9), rgba(22, 28, 82, .87) 52%, rgba(8, 52, 68, .9)) padding-box,
         linear-gradient(120deg, #ffffff, #67e8f9 25%, #f0abfc 52%, #fde68a 76%, #6ee7b7) border-box;
       box-shadow:
         inset 0 3px 0 rgba(255,255,255,.75),
@@ -199,7 +198,6 @@ import { TicketDrawerComponent } from '../tickets/ticket-drawer.component';
         0 0 34px rgba(103,232,249,.34),
         0 0 64px rgba(240,171,252,.22),
         0 26px 64px -26px rgba(2, 8, 22, .92);
-      backdrop-filter: blur(22px) saturate(180%);
     }
     .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
     .searchbox { display: flex; align-items: center; gap: 10px; min-height: 50px; flex: 1 1 340px; padding: 0 16px; border: 1.5px solid rgba(165,243,252,.6); border-radius: 18px; background: rgba(7, 24, 52, .76); color: #67e8f9; box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 0 18px rgba(103,232,249,.25); }

@@ -157,12 +157,12 @@ import { UatVerdictsService } from '../uat-verdicts.service';
       .state { text-align: center; color: var(--muted); padding: 54px 16px; font-size: 15px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
       .state.err { color: var(--st-rework); }
 
-      .banner { display: flex; align-items: center; gap: 10px; border: 1.5px solid rgba(165,243,252,.5); background: rgba(10, 33, 68, .78); backdrop-filter: blur(14px); border-radius: 18px; padding: 12px 16px; margin-bottom: 14px; font-size: 14px; color: #e0f2fe; box-shadow: 0 0 18px rgba(103,232,249,.25), inset 0 1px 0 rgba(255,255,255,.35); }
+      .banner { display: flex; align-items: center; gap: 10px; border: 1.5px solid rgba(165,243,252,.5); background: rgba(10, 33, 68, .9); border-radius: 18px; padding: 12px 16px; margin-bottom: 14px; font-size: 14px; color: #e0f2fe; box-shadow: 0 0 18px rgba(103,232,249,.25), inset 0 1px 0 rgba(255,255,255,.35); }
       .banner.warn { color: #fde68a; border-color: rgba(253,224,71,.65); box-shadow: 0 0 20px rgba(253,224,71,.22); }
       .banner.err { color: #fecdd3; border-color: rgba(253,164,175,.75); box-shadow: 0 0 22px rgba(253,164,175,.3); }
       .banner .x { margin-left: auto; background: transparent; border: none; color: inherit; cursor: pointer; font-size: 13px; }
 
-      .btn { background: rgba(14, 44, 86, .75); border: 1.5px solid rgba(165,243,252,.58); color: #f0f9ff; border-radius: 16px; padding: 9px 17px; font-size: 13.5px; cursor: pointer; font-family: var(--font-body); font-weight: 700; white-space: nowrap; box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 0 14px rgba(103,232,249,.28); backdrop-filter: blur(10px); transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+      .btn { background: rgba(14, 44, 86, .88); border: 1.5px solid rgba(165,243,252,.58); color: #f0f9ff; border-radius: 16px; padding: 9px 17px; font-size: 13.5px; cursor: pointer; font-family: var(--font-body); font-weight: 700; white-space: nowrap; box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 0 14px rgba(103,232,249,.28); transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
       .btn:hover:not(:disabled) { border-color: #ffffff; transform: translateY(-2px); box-shadow: inset 0 1px 0 #fff, 0 0 20px rgba(103,232,249,.7), 0 0 32px rgba(240,171,252,.4); }
       .btn:disabled { opacity: 0.45; cursor: not-allowed; }
       .btn.primary { position: relative; padding-right: 34px; border-color: #ffffff; color: #04152d; background: radial-gradient(circle at 10% 25%, #fff 0 2px, transparent 3px), radial-gradient(circle at 82% 78%, #fff 0 1.5px, transparent 2.5px), linear-gradient(120deg, #e0f2fe, #67e8f9 32%, #f0abfc 66%, #fde68a); box-shadow: inset 0 2px 4px #fff, 0 0 22px rgba(103,232,249,.8), 0 0 38px rgba(240,171,252,.5); text-shadow: 0 1px 0 rgba(255,255,255,.75); }
@@ -187,7 +187,7 @@ import { UatVerdictsService } from '../uat-verdicts.service';
           radial-gradient(circle at 86% 24%, rgba(165,243,252,.35) 0 2px, transparent 3px) padding-box,
           radial-gradient(circle at 0% 0%, rgba(103,232,249,.22), transparent 36%) padding-box,
           radial-gradient(circle at 100% 100%, rgba(240,171,252,.22), transparent 38%) padding-box,
-          linear-gradient(135deg, rgba(9, 30, 64, .78), rgba(22, 28, 82, .74) 52%, rgba(8, 52, 68, .78)) padding-box,
+          linear-gradient(135deg, rgba(9, 30, 64, .89), rgba(22, 28, 82, .86) 52%, rgba(8, 52, 68, .89)) padding-box,
           linear-gradient(120deg, #ffffff, #67e8f9 25%, #f0abfc 52%, #fde68a 76%, #6ee7b7) border-box;
         box-shadow:
           inset 0 3px 0 rgba(255,255,255,.72),
@@ -195,7 +195,6 @@ import { UatVerdictsService } from '../uat-verdicts.service';
           0 0 32px rgba(103,232,249,.32),
           0 0 60px rgba(240,171,252,.2),
           0 26px 64px -26px rgba(2, 8, 22, .9);
-        backdrop-filter: blur(22px) saturate(180%);
         padding: 24px;
         margin-bottom: 22px;
       }
