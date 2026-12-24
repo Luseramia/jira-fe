@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, HostListener, NgZone, OnDestroy, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, HostListener, NgZone, OnDestroy, ViewChild } from '@angular/core';
 import { MailTrackingComponent } from './mail-tracking/mail-tracking.component';
 import { MainMergesComponent } from './main-merges/main-merges.component';
 import { UatVerdictsComponent } from './uat/uat-verdicts.component';
@@ -79,7 +79,6 @@ interface PointerSpark {
 @Component({
   selector: 'app-root',
   standalone: true,
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, MailTrackingComponent, MainMergesComponent, UatVerdictsComponent],
   template: `
     <div class="app-shell">
