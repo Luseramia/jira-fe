@@ -108,19 +108,27 @@ import { stageMeta } from './status-chip';
   `,
   styles: [
     `
-      .scrim { position: fixed; inset: 0; background: rgba(46, 26, 71, .3); backdrop-filter: blur(3px); opacity: 0; pointer-events: none; transition: opacity 0.2s ease; z-index: 40; }
+      .scrim { position: fixed; inset: 0; background: rgba(2, 10, 26, .62); backdrop-filter: blur(6px); opacity: 0; pointer-events: none; transition: opacity 0.2s ease; z-index: 40; }
       .scrim.show { opacity: 1; pointer-events: auto; }
-      .drawer { position: fixed; top: 0; right: 0; height: 100dvh; width: min(580px, 100vw); background: rgba(255,255,255,.94); border-left: 1px solid #e9d5ff; box-shadow: -22px 0 60px -30px rgba(124,58,237,.35); backdrop-filter: blur(18px); transform: translateX(100%); transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1); z-index: 50; display: flex; flex-direction: column; }
+      .drawer {
+        position: fixed; top: 0; right: 0; height: 100dvh; width: min(580px, 100vw);
+        background: linear-gradient(160deg, rgba(8, 28, 62, .92), rgba(20, 26, 76, .9) 52%, rgba(7, 46, 62, .92));
+        border-left: 2px solid rgba(165,243,252,.65);
+        box-shadow: -12px 0 50px rgba(103,232,249,.35), -24px 0 80px rgba(240,171,252,.25);
+        backdrop-filter: blur(24px) saturate(180%);
+        transform: translateX(100%); transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+        z-index: 50; display: flex; flex-direction: column;
+      }
       .drawer.show { transform: translateX(0); }
       @media (prefers-reduced-motion: reduce) { .drawer, .scrim { transition: none; } }
 
-      .head { padding: 20px 24px 16px; border-bottom: 1px solid var(--line); background: linear-gradient(120deg, #fdf2f8, #f5f3ff 65%, #eff6ff); }
+      .head { padding: 20px 24px 16px; border-bottom: 1.5px solid rgba(165,243,252,.4); background: linear-gradient(120deg, rgba(103,232,249,.22), rgba(240,171,252,.22) 55%, rgba(253,230,138,.18)); }
       .head-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-      .key { font-weight: 700; font-size: 15px; color: var(--text); }
-      .x { background: rgba(255,255,255,.85); border: 1px solid var(--line); color: var(--muted); width: 36px; height: 36px; border-radius: 50%; cursor: pointer; font-size: 14px; }
-      .x:hover { color: var(--text); border-color: var(--muted); }
+      .key { font-weight: 700; font-size: 15px; color: #fde68a; text-shadow: 0 0 10px rgba(253,230,138,.7); }
+      .x { background: rgba(12, 38, 78, .75); border: 1.5px solid rgba(165,243,252,.6); color: #ffffff; width: 36px; height: 36px; border-radius: 50%; cursor: pointer; font-size: 14px; box-shadow: 0 0 12px rgba(103,232,249,.4); }
+      .x:hover { border-color: #ffffff; box-shadow: 0 0 18px rgba(103,232,249,.8); }
       .x:focus-visible { outline: 2px solid var(--brand); }
-      .title { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 18px; line-height: 1.45; }
+      .title { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 18px; line-height: 1.45; color: #ffffff; }
 
       .body { flex: 1; overflow-y: auto; padding: 20px 24px 34px; }
       section { margin-bottom: 28px; }
@@ -133,9 +141,9 @@ import { stageMeta } from './status-chip';
       .desc { margin: 16px 0 0; padding: 13px 15px; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: 14.5px; line-height: 1.75; white-space: pre-wrap; word-break: break-word; }
 
       .empty-card { color: var(--muted-2); font-size: 14.5px; padding: 10px 0; }
-      .jcard { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 15px 16px; margin-bottom: 13px; box-shadow: 0 12px 28px -24px rgba(124,58,237,.35); }
+      .jcard { background: rgba(15, 44, 86, .75); border: 1.5px solid rgba(165,243,252,.45); border-radius: 18px; padding: 15px 16px; margin-bottom: 13px; box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 0 20px rgba(103,232,249,.22); }
       .jhead { display: flex; align-items: center; gap: 9px; margin-bottom: 14px; }
-      .jkey { font-weight: 700; font-size: 14px; color: var(--brand); text-decoration: none; }
+      .jkey { font-weight: 700; font-size: 14px; color: #67e8f9; text-decoration: none; text-shadow: 0 0 8px rgba(103,232,249,.65); }
       .jkey:hover { text-decoration: underline; }
       .mby { font-size: 11px; color: var(--muted-2); border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; }
       .mby.manual { color: var(--brand); border-color: color-mix(in srgb, var(--brand) 50%, var(--line)); }
@@ -162,7 +170,7 @@ import { stageMeta } from './status-chip';
       .linker { display: flex; gap: 9px; margin-top: 14px; }
       .linker input { flex: 1; background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: var(--radius-sm); padding: 9px 11px; font-size: 14px; font-family: var(--font-mono); }
       .linker input:focus { outline: 2px solid color-mix(in srgb, var(--brand) 55%, transparent); border-color: var(--brand); }
-      .linker button { background: linear-gradient(120deg, #7c3aed, #db2777); border: 1px solid transparent; color: #fff; border-radius: var(--radius-sm); padding: 9px 18px; font-size: 14px; cursor: pointer; font-family: var(--font-body); }
+      .linker button { background: linear-gradient(120deg, #e0f2fe, #67e8f9 38%, #f0abfc 75%, #fde68a); border: 1.5px solid #ffffff; color: #04152d; font-weight: 700; border-radius: var(--radius-sm); padding: 9px 18px; font-size: 14px; cursor: pointer; font-family: var(--font-body); box-shadow: 0 0 18px rgba(103,232,249,.65); }
       .linker button:disabled { opacity: 0.4; cursor: not-allowed; }
       .link-err { color: var(--st-rework); font-size: 13px; margin-top: 9px; }
 
